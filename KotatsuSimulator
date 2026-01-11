@@ -1,0 +1,137 @@
+import java.util.ArrayList;
+import java.util.List;
+
+// Class เพื่อสร้าง Fuzzy Set และ Membership Functions
+class FuzzySet {
+    private String name;
+    private double[] points; // {x1, x2, x3} for a triangular membership function
+
+    public FuzzySet(String name, double... points) {
+        this.name = name;
+        this.points = points;
+    }
+
+    public String getName() {
+        return name;
+    }
+
+    public double getMembershipValue(double value) {
+        if (value <= points[0] || value >= points[2]) {
+            return 0.0;
+        } else if (value >= points[0] && value <= points[1]) {
+            return (value - points[0]) / (points[1] - points[0]);
+        } else if (value >= points[1] && value <= points[2]) {
+            return (points[2] - value) / (points[2] - points[1]);
+        }
+        return 0.0;
+    }
+}
+
+// Class เพื่อสร้าง Fuzzy Variable
+class FuzzyVariable {
+    private String name;
+    private List<FuzzySet> sets = new ArrayList<>();
+
+    public FuzzyVariable(String name) {
+        this.name = name;
+    }
+
+    public void addSet(FuzzySet set) {
+        sets.add(set);
+    }
+
+    public FuzzySet getSet(String name) {
+        for (FuzzySet set : sets) {
+            if (set.getName().equals(name)) { 
+                return set;
+            }
+        }
+        return null;
+    }
+}
+
+// Class เพื่อสร้าง Fuzzy Rule แบบ Takagi-Sugeno
+class SugenoRule {
+    private FuzzySet antecedent1;
+    private FuzzySet antecedent2;
+    private FuzzySet antecedent3;
+    private double a, b, c, d; // Parameters for the linear function z = a*temp_out + b*humidity + c*num_people + d
+
+    public SugenoRule(FuzzySet a1, FuzzySet a2, FuzzySet a3, double a, double b, double c, double d) {
+        this.antecedent1 = a1;
+        this.antecedent2 = a2;
+        this.antecedent3 = a3;
+        this.a = a;
+        this.b = b;
+        this.c = c;
+        this.d = d;
+    }
+
+    public double getActivation(double temp_out, double humidity, double num_people) {
+        return Math.min(antecedent1.getMembershipValue(temp_out),
+                        Math.min(antecedent2.getMembershipValue(humidity),
+                                 antecedent3.getMembershipValue(num_people)));
+    }
+
+    public double getOutput(double temp_out, double humidity, double num_people) {
+        return a * temp_out + b * humidity + c * num_people + d;
+    }
+}
+
+// Main Class สำหรับการจำลอง
+public class KotatsuSimulator {
+
+    public static void main(String[] args) {
+
+        // 1. Fuzzification: Define linguistic variables and membership functions
+        FuzzyVariable tempOut = new FuzzyVariable("temp_out");
+        tempOut.addSet(new FuzzySet("cold", 40, 40, 50));
+        tempOut.addSet(new FuzzySet("cool", 45, 55, 65));
+        tempOut.addSet(new FuzzySet("warm", 60, 70, 80));
+        tempOut.addSet(new FuzzySet("hot", 75, 85, 85));
+
+        FuzzyVariable humidity = new FuzzyVariable("humidity");
+        humidity.addSet(new FuzzySet("low", 0, 0, 30));
+        humidity.addSet(new FuzzySet("normal", 20, 50, 80));
+        humidity.addSet(new FuzzySet("high", 70, 100, 100));
+
+        FuzzyVariable numPeople = new FuzzyVariable("num_people");
+        numPeople.addSet(new FuzzySet("one", 0, 1, 2));
+        numPeople.addSet(new FuzzySet("few", 1, 2, 4));
+        numPeople.addSet(new FuzzySet("many", 3, 5, 5));
+        
+        // 2. Rule-based inference: Define fuzzy rules (Takagi-Sugeno)
+        List<SugenoRule> rules = new ArrayList<>();
+        rules.add(new SugenoRule(tempOut.getSet("cold"), humidity.getSet("low"), numPeople.getSet("one"), -0.5, -0.1, 5, 80));
+        rules.add(new SugenoRule(tempOut.getSet("warm"), humidity.getSet("normal"), numPeople.getSet("many"), -0.3, 0.2, 10, 50));
+
+        // 3. Simulation: Run the program with sample data
+        double temp_out_val = 60.0;
+        double humidity_val = 50.0;
+        double num_people_val = 3.0;
+
+        double numerator = 0.0;
+        double denominator = 0.0;
+
+        
+        for (SugenoRule rule : rules) { 
+            double activation = rule.getActivation(temp_out_val, humidity_val, num_people_val);
+            double output = rule.getOutput(temp_out_val, humidity_val, num_people_val);
+            
+            numerator += activation * output;
+            denominator += activation;
+        }
+
+        double finalHeaterPower = 0.0;
+        if (denominator != 0) {
+            finalHeaterPower = numerator / denominator;
+        }
+
+        
+        System.out.println("Outdoor Temperature: " + temp_out_val + " °F");
+        System.out.println("Relative Humidity: " + humidity_val + " %");
+        System.out.println("Number of People: " + num_people_val);
+        System.out.println("------------------------------------");
+        System.out.println("Recommended Heater Power: " + String.format("%.2f", finalHeaterPower) + " %");
+    }
+}
